@@ -1,103 +1,138 @@
 # Relatório técnico — Preparação arquitetural para Wayland
 
-Branch: `preparacao-wayland` (criada sobre o commit baseline `ad148b2` do `Lupa_Linux-main`).
-Escopo: apenas abstração do backend gráfico, portabilidade dos atalhos e detecção/seleção inicial de backend.
-**Nenhum backend Wayland foi implementado.**
+Branch: `preparacao-wayland`, criada sobre o baseline `ad148b2` (`Lupa_Linux-main`).
+Escopo desta etapa: corrigir o keycode da tecla TLDE, revisar o contrato `IMagnifier`, revisar a detecção do ambiente gráfico, registrar tudo em commits separados.
+**Nenhum backend Wayland foi implementado.** A pasta experimental `Lupa_Linux/` não foi utilizada.
 
-## 1. Arquivos analisados
+## Contexto das etapas anteriores (já commitadas)
 
-- Etapa 1: `include/IMagnifier.h`, `include/MagnifierLinux.h`, `src/MagnifierLinux.cpp`, `include/Camera.h`, `src/Camera.cpp`, `include/Reading.h`, `src/Reading.cpp`, `include/InputManager.h`, `src/InputManager.cpp`, `src/main.cpp`.
-- Etapa 2: `src/LupaSettings.cpp`, `src/SettingsFile.cpp`, `src/Reading.cpp`, `src/Camera.cpp`, `src/InputManager.cpp`, `tests/test_settings.cpp`, `tests/test_ui_config.py`, `ui/lupa_linux_ui.py`, `Makefile`.
-- Etapa 3: `include/DesktopInfo.h`, `src/DesktopInfo.cpp`, `src/main.cpp`; como referência conceitual apenas, os arquivos experimentais `Lupa_Linux/include/DesktopInfo.h` e `Lupa_Linux/src/DesktopInfo.cpp`.
-- Base: `Lupa_Linux-main` (original íntegro). A pasta experimental `Lupa_Linux` **não** foi usada como base; seu `InputManager.h` foi descartado.
-
-## 2. Arquivos modificados
-
-| Arquivo | Motivo |
+| Commit | Conteúdo |
 |---|---|
-| `include/IMagnifier.h` | Interface comum ampliada com `Monitors`, `queryPointer()`, `warpPointer()`, `queryMonitors()`, `setMonitorsChangedCallback()`, `isReady()`, `getWidth()`, `getHeight()`. |
-| `include/MagnifierLinux.h` | Passou a implementar a interface ampliada (`override` reais) e a usar `using Monitors = IMagnifier::Monitors`. |
-| `src/LupaSettings.cpp` | Constantes `XK_*` → `XKB_KEY_*`. |
-| `src/SettingsFile.cpp` | `XStringToKeysym`, `XKeysymToString`, `XConvertCase` e `KeySym` substituídos por `xkb_keysym_from_name`, `xkb_keysym_get_name`, `xkb_keysym_to_lower` e `xkb_keysym_t`. |
-| `src/Reading.cpp` | Constantes `XK_*` → `XKB_KEY_*` (mesmos valores). |
-| `tests/test_settings.cpp` | Testes passaram a usar `XKB_KEY_*` e `xkbcommon/xkbcommon.h`. |
-| `Makefile` | `pkg-config xkbcommon`, `-lxkbcommon` no binário e nos testes; teste deixou de depender de `-lX11` para conversão de teclas. |
-| `ui/lupa_linux_ui.py` | `TILDE_KEYCODE = 49` substituído por `tilde_hardware_keycode()`, que consulta o mapa GDK e aplica o deslocamento evdev+8 do Wayland. |
-| `include/DesktopInfo.h` / `src/DesktopInfo.cpp` | Detecção de `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`, serviços D-Bus e `/dev/input`; enum `GraphicsBackend` e helpers `backendName()` / `backendImplemented()`. |
-| `src/main.cpp` | Consulta ao `DesktopInfo` antes de iniciar o backend; recusa explícita em Wayland (saída 2) e reuso do `desktop.warnings()` no aviso do X11. |
+| `ccfbd7e` | Etapa 1: `IMagnifier` ampliado com serviços de backend; `MagnifierLinux.h` passou a usar `override` e `using Monitors = IMagnifier::Monitors`. |
+| `b5de858` | Etapa 2: keysyms migrados de `XK_*`/Xlib para XKBcommon, com os mesmos valores; `Makefile` com `pkg-config xkbcommon`; primeira versão de `tilde_hardware_keycode()`. |
+| `4fba858` | Etapa 3: `GraphicsBackend`, detecção em `DesktopInfo`, seleção e recusa de Wayland em `main.cpp`. |
+| `35ae479` | Relatório da auditoria somente leitura. |
 
-## 3. Arquivos novos
+`src/MagnifierLinux.cpp`, `src/InputManager.cpp` e `include/InputManager.h` **permanecem idênticos ao baseline**. Nenhuma dependência X11 foi removida; `-lxkbcommon` foi acrescentado. O formato de `lupa_linux.conf` não mudou.
 
-- `docs/RELATORIO_PREPARACAO_WAYLAND.md` (este relatório).
-- Fora da árvore do projeto: backup integral em `/home/Nilo/Documentos/Lupa_Linux-main-backup-preparacao-wayland` e `/tmp/opencode/lupa_linux_main_baseline.tar.gz`. O projeto passou a ser um repositório Git com commit baseline e branch `preparacao-wayland`.
+---
 
-## 4. Alterações realizadas
+## A. Correção do teclado (commit `478c66d`)
 
-### Etapa 1 — Abstração do backend gráfico
+### Causa exata do defeito
 
-`IMagnifier` agora contém os serviços que antes existiam apenas em `MagnifierLinux`. As implementações padrão (`isReady() == true`, dimensões 1920×1080, ponteiro (0,0), etc.) mantêm os testes sem servidor gráfico funcionando. `MagnifierLinux` conserva suas implementações X11 e apenas passou a sobrescrever os métodos virtuais, com `Monitors` como alias do tipo da interface. `MagnifierLinux.cpp`, a câmera, as cores, o modo leitura, o `InputManager` e o mecanismo X11 não foram alterados.
+A versão anterior de `ui/lupa_linux_ui.py::tilde_hardware_keycode()` procurava o símbolo `grave` ou `~` **no nível 0** do mapa do GDK e, não o encontrando (ABNT2: a TLDE produz apóstrofo, e `grave` está em outro nível de outra tecla), caía em um fallback que somava 8 ao código 49 **quando `WAYLAND_DISPLAY` estava definido**. Ocorreram três erros simultâneos:
 
-### Etapa 2 — Portabilidade dos atalhos
+1. **Deslocamento duplo:** o valor 49 já é `evdev + 8` (convenção do `hardware_keycode` do GDK, tanto no X11 com keycodes evdev quanto no Wayland). Somar 8 outra vez produziu **57**, que corresponde a evdev 49 = `KEY_N`, outra tecla física.
+2. **Simulação inválida:** o valor 57 foi medido definindo `WAYLAND_DISPLAY` enquanto o GDK continuava rodando no backend X11 — o processo não pertencia a uma sessão Wayland.
+3. **Origem mal documentada:** o comentário chamava 49 de “código evdev de TLDE”; o código evdev real é **41** (`/usr/include/linux/input-event-codes.h`, `KEY_GRAVE`). No XKB, `/usr/share/X11/xkb/keycodes/evdev` define `<TLDE> = 49` — isto é, 41 + 8.
 
-Foi validado empiricamente que X11 e XKBcommon devolvem os mesmos valores/nomes para os símbolos usados (`grave` = 0x60, `Return` = 0xff0d, `F5` = 0xffc2, `ç`/`ccedilla` = 0xe7, `ISO_Level3_Shift` = 0xfe03, etc.). A conversão de arquivo de configuração usa XKBcommon; nomes desconhecidos continuam retornando `XKB_KEY_NoSymbol` (0), e o tratamento especial de `grave`/UTF-8 foi preservado. O formato de `lupa_linux.conf` e os valores gravados não mudam.
+### Convenção adotada
 
-`InputManager.cpp` foi mantido como backend de entrada X11: `XkbKeycodeToKeysym`/`XLookupKeysym` convertem eventos do servidor X, não o formato de configuração; mudá-los sairia do escopo e alteraria comportamento. Como os valores dos keysyms são idênticos, as comparações com a configuração continuam válidas.
-
-Na interface GTK, o keycode fixo foi removido: `tilde_hardware_keycode()` procura no mapa do GDK uma tecla com `grave`/`~` no nível base e, quando o layout não a tem nesse nível (ex.: ABNT2, onde TLDE produz apóstrofo), usa o keycode evdev de TLDE (49) com +8 no Wayland, conforme a convenção do `GdkEventKey.hardware_keycode`.
-
-### Etapa 3 — Detecção e seleção de backend
-
-`DesktopInfo::query()` lê as variáveis de ambiente, verifica o socket Wayland quando informado, consulta `org.gnome.Magnifier` e `org.freedesktop.portal.Desktop` via `dbus-send` com timeout de 500 ms (falha silenciosa se o barramento não existir) e verifica permissão em `/dev/input/event*`. Em Wayland, o X11 **não** é aberto; `wayland-gnome` só é sugerido se o serviço GNOME responder — o nome da sessão não é usado como prova. Em X11, a consulta original a EWMH/ICCCM foi preservada.
-
-`GraphicsBackend` enumera `Unknown`, `X11`, `WaylandGnome`, `WaylandPipeWire`; `backendImplemented()` retorna `true` apenas para `X11`. Em sessão Wayland o programa imprime mensagem explícita e termina com código 2, sem inicializar `MagnifierLinux`. `--diagnostico` mostra recursos detectados, backend sugerido e a ressalva de que Wayland não está implementado.
-
-## 5. Dependências adicionadas
-
-- `libxkbcommon-dev` (versão instalada: 1.7.0); `pkg-config --cflags/--libs xkbcommon` no `Makefile`, com fallback `-lxkbcommon`.
-- Nenhuma biblioteca X11 foi removida. Nenhuma biblioteca Wayland/portal foi adicionada nesta etapa.
-
-## 6. Testes executados
-
-| Comando | Resultado |
+| Fonte | Valor para a tecla física TLDE |
 |---|---|
-| `g++ -std=c++17 -Iinclude -fsyntax-only src/main.cpp` (baseline e após cada etapa) | OK |
-| `make clean && make -j2` | OK; binário `./lupa_linux` gerado |
-| `make test` (após cada etapa) | Todos os testes passaram (câmera, configuração/escrita, atalhos, `--verificar-config`, `test_ui_config.py`) |
-| `python3 -m py_compile ui/lupa_linux_ui.py` | OK |
-| Programa de comparação X11 × XKBcommon em `/tmp/opencode/keysym_compare.cpp` | Mesmos valores e nomes para todos os símbolos testados |
-| `./lupa_linux --diagnostico` (XFCE/X11 real) | Backend em uso `x11`; 8 janelas, 2 docks, papel de parede visível |
-| `env XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-0 ./lupa_linux --diagnostico` | Detecta Wayland, sugere `wayland-pipewire` e avisa que não há backend implementado |
-| `env XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-0 ./lupa_linux --sem-interface` | Mensagem clara de recusa; código de saída 2 |
-| `python3 -c '... tilde_hardware_keycode()'` | 49 na sessão X11/ABNT2 atual; 57 com Wayland simulado |
-| `git diff --quiet ad148b2..HEAD -- include/InputManager.h src/InputManager.cpp src/MagnifierLinux.cpp` | Confirmou arquivos intactos |
-| `grep -rn '^struct ReadingOverlay\|^class IMagnifier' include/` | Uma única definição de cada, em `IMagnifier.h` |
+| Linux evdev `KEY_GRAVE` | 41 |
+| XKB `keycodes/evdev` (`<TLDE>`) | 49 |
+| `GdkEventKey.hardware_keycode` no X11 (keycodes evdev) | 49 |
+| `GdkEventKey.hardware_keycode` no Wayland (evdev + 8) | 49 |
 
-## 7. Resultados obtidos
+Conclusão: **o código GDK correto é 49 nos dois backends**; não existe acréscimo dependente da sessão.
 
-Compilação completa e `make test` passaram após cada etapa. Não há definições duplicadas, `InputManager.h` permanece com sua estrutura original e o backend X11 continua implementado. A configuração padrão e os atalhos com `grave`, `ç`, `F5`, `F12`, `Ctrl+Alt+grave` seguem sendo aceitos e escritos no mesmo formato. A detecção integrada distingue corretamente X11 de Wayland e não anuncia compatibilidade inexistente.
+### Implementação
 
-## 8. Problemas encontrados
+`EVDEV_KEY_GRAVE = 41`, `GDK_KEYCODE_OFFSET = 8` e `TLDE_GDK_KEYCODE = 49` documentam a origem dos números. O novo helper `tilde_keycode_from_keymap(keymap)`:
 
-- A pasta experimental `Lupa_Linux` estava quebrada (`ReadingOverlay`/`IMagnifier` duplicados e `InputManager` destruído); foi ignorada conforme determinado. Dela só foram aproveitadas ideias de detecção, reescritas na arquitetura original.
-- Não há `Xvfb`, `Xephyr`, `Weston` ou compositor Wayland instalado. Por isso não foi possível executar a lupa em servidor gráfico isolado nem validar Wayland real.
-- Para não interferir na sessão X11 do usuário (a lupa cobre a tela e manipula o ponteiro), não foi feita execução gráfica completa em `:0.0`. Movimentação real do ponteiro, overlay e grabs Globais não foram testados nesta etapa; a lógica correspondente permanece a mesma do baseline.
-- A captura de teclado da janela GTK (`Gdk.Seat.grab`) não foi exercitada interativamente; apenas a sintaxe e a resolução do keycode foram verificadas.
+1. consulta `get_entries_for_keycode(49)` — identificação **física**, que não depende do símbolo do nível 0 (corrige ABNT2 e US);
+2. se o código não existir no mapa, procura `grave`, `asciitilde`, `dead_grave` e `dead_tilde` em **qualquer nível/grupo** (aproximação para layouts não-evdev);
+3. se nada for encontrado, devolve 49.
 
-## 9. Funcionalidades preservadas
+`tilde_hardware_keycode()` apenas obtém o `Gdk.Display`/`Gdk.Keymap` e chama o helper. **Não consulta `WAYLAND_DISPLAY` nem `XDG_SESSION_TYPE`**, eliminando a soma dependente de ambiente. A API do GDK3 foi respeitada: `get_entries_for_keycode()` devolve `(count, keys, keyvals)` e `get_entries_for_keyval()` devolve `(count, keys)`.
 
-Backend X11 completo (XComposite/GLX/FBO, overlay `override-redirect`, XFixes/XDamage/XRandR/XInput2, grabs), câmera e todos os modos de rastreamento, filtros de cores, modo leitura, leitura/escrita de `lupa_linux.conf`, `--print-default-config`, `--verificar-config`, `--diagnostico`, bandeja/interface GTK, single-instance via `flock`, AT-SPI2 e todos os algoritmos de ampliação.
+### Testes
 
-## 10. Pendências para a implementação Wayland
+`tests/test_ui_tilde.py` (incluído em `make test`): X11/ABNT2, Wayland/ABNT2 (unitário), X11/US, Wayland/US (unitário), mapa indisponível, mapa vazio, símbolo fora do nível 0, ausência de deslocamento duplo (≠57), `WAYLAND_DISPLAY` residual e integração com o GDK/X11 real (retornou 49).
 
-- Definir e implementar o backend: GNOME via `org.gnome.Magnifier`/KWin, portais (`ScreenCast`, `GlobalShortcuts`, `InputCapture`) com `layer-shell`, ou plugin do compositor.
-- Substituir GLX por EGL; obter damage/cursor dos dados do compositor; trocar XRandR por `wl_output`.
-- Resolver posição e movimentação global do ponteiro (afeta `Camera` e modo leitura) e a auto-captura da própria overlay.
-- Avaliar separadamente uma interface `IInputBackend` para desacoplar os grabs X11.
-- Bandeja via StatusNotifierItem (`Gtk.StatusIcon` é XEmbed), empacotamento/AppImage com bibliotecas Wayland e portais, testes em Weston/wlroots e documentação por compositor.
-- Habilitar os backends Wayland em `backendImplemented()` somente quando realmente funcionais.
+### Limitações
 
-## Preparação para o backend Wayland — Estado atual
+Os cenários chamados “Wayland” são **testes unitários com mapa falso**, usando a convenção evdev + 8; não comprovam funcionamento em sessão Wayland real. O fallback por símbolo continua sendo uma aproximação em layouts com keycodes não-evdev. Nenhum teste com `Gdk.Seat` real ou compositor Wayland foi executado.
 
-**Preparado:** `IMagnifier` já descreve os serviços que um backend precisa oferecer (renderização, ponteiro, monitores, dimensões e prontidão), com tipos independentes de X11; MagnifierLinux implementa essa interface sem alterar seu código; keysyms da configuração são XKBcommon (compatíveis com X11 e Wayland); o keycode da tecla `grave` na interface GTK é resolvido por backend; `DesktopInfo` detecta sessão, portais, serviço GNOME e recursos de entrada; `main.cpp` já possui o ponto de seleção de backend e recusa Wayland com mensagem clara.
+---
 
-**Ainda depende de implementação:** captura de tela e renderização em Wayland, entrada global equivalente aos grabs X11, ponteiro global, superfície de overlay, monitores via `wl_output`, bandeja em Wayland, empacotamento e testes gráficos. Nenhum desses itens foi iniciado nesta tarefa.
+## B. Contrato `IMagnifier` (commit `e88b324`)
+
+### Problemas encontrados
+
+`setMonitorsChangedCallback()` era virtual com corpo vazio, e `isReady()`, `getWidth()`, `getHeight()`, `queryPointer()`, `warpPointer()` e `queryMonitors()` tinham implementações padrão (`true`, `1920×1080`, `(0,0)`, lista vazia). Um backend Wayland incompleto poderia herdar esses valores e aparentar funcionar: “pronto” sem inicialização, ponteiro fixo na origem, nenhum monitor.
+
+### Avaliação dos métodos
+
+| Método | Natureza | Observação para Wayland |
+|---|---|---|
+| `initialise()` / `update()` / `render()` / `shutdown()` | essenciais, já puros | renderização Wayland exige superfície pronta; `isReady()` deve refletir isso. |
+| `isReady()` | essencial | deve ser `true` somente após inicialização real. |
+| `getWidth()` / `getHeight()` | essenciais | área útil em pixels; não devem ser números inventados. |
+| `queryPointer()` | essencial para `Camera`/`Reading` | depende do compositor (por exemplo, protocolos de entrada/captura); sem permissão, a implementação deve ser explícita. |
+| `warpPointer()` | essencial para o modo leitura | pode ser **impossível** em Wayland; não deve ser fingido. |
+| `queryMonitors()` | essencial | virá de `wl_output`; lista vazia documentada como “não suportado/desconhecido”. |
+| `setMonitorsChangedCallback()` | essencial | notificação pode chegar na thread do backend; consumidores devem sincronizar. |
+
+Nenhum desses métodos exige X11 na assinatura: `Monitors` usa `Rect2D`/`Point2D`/`std::vector`.
+
+### Alteração realizada
+
+Os sete métodos passaram a ser **puramente virtuais**, com documentação de unidades (pixels), espaço de coordenadas (origem no canto superior esquerdo, Y crescendo para baixo), validade dos dados do callback e limitações do compositor. Não foi criado um mecanismo de capacidades explícitas: ele adicionaria uma segunda API a ser mantida e mais uma fonte de inconsistência, sem benefício imediato — a obrigatoriedade de implementar cada método já impede o backend silencioso, e `backendImplemented()` continua sendo a única autoridade sobre o que está pronto. `src/MagnifierLinux.cpp` **não foi modificado**: a implementação X11 já sobrescrevia todos os métodos. O `FakeMagnifier` de `tests/test_camera.cpp` passou a implementá-los explicitamente.
+
+### Recomendações para o backend Wayland
+
+Implementar `queryPointer()` e `warpPointer()` primeiro como “não suportado” explícito, e só então ligá-los a protocolos do compositor. `queryMonitors()` deve sincronizar atualizações de `wl_output`; o callback deve entregar um *snapshot* por valor, nunca uma referência a estrutura mutável interna. Antes de habilitar `GraphicsBackend::Wayland*`, validar `isReady()` em sessão real.
+
+---
+
+## C. Detecção do ambiente (commit `2e3f62e`)
+
+### Critérios adotados
+
+1. `XDG_SESSION_TYPE` (comparado sem distinção de caixa) é o critério **primário**; `wayland` ⇒ sessão Wayland, inclusive com `DISPLAY` presente (XWayland).
+2. `WAYLAND_DISPLAY` só é considerado evidência de Wayland se o socket existir: caminho absoluto ou `XDG_RUNTIME_DIR/<display>`, verificado por `access(F_OK)`.
+3. `x11` declarado com `WAYLAND_DISPLAY` residual (socket ausente) continua sendo X11, **sem falso positivo**.
+4. `x11` declarado com socket Wayland ativo ⇒ X11 mantido, mas `ambiguous = true` e aviso explícito (decisão não silenciosa).
+5. Sem tipo declarado, mas com socket ativo ⇒ Wayland, também marcado como ambíguo (evidência parcial).
+6. Sem `DISPLAY`, sem tipo e sem socket ativo ⇒ `Unknown` + `ambiguous`; o programa recusa iniciar (código 2).
+7. `DISPLAY` presente, sem tipo e sem Wayland confirmado ⇒ X11 implícito.
+
+`backendImplemented()` continua retornando `true` apenas para `X11`. A proteção contra X11 em sessão Wayland/XWayland foi preservada; nenhum backend Wayland foi habilitado. `warnings()` e `report()` agora mostram a ambiguidade, e `main.cpp` distingue a recusa por Wayland da recusa por ambiente indeterminado.
+
+### Cenários testados
+
+`tests/test_desktop_info.cpp` (incluído em `make test`) cobre 10 cenários simulados: X11 nativo; `WAYLAND_DISPLAY` residual; Wayland com socket; Wayland sem `DISPLAY`; XWayland; conflito `x11` + socket ativo; variáveis insuficientes; `XDG_SESSION_TYPE=Wayland` (caixa alta); `WAYLAND_DISPLAY` sem `XDG_RUNTIME_DIR`; socket absoluto. Além disso, `--diagnostico` foi executado na sessão X11 real e a recusa com código 2 foi verificada nos cenários Wayland e indeterminado.
+
+### Limitações
+
+Todos os cenários automatizados são **simulações por variáveis de ambiente e arquivo temporário**: nenhuma sessão Wayland real foi usada. A existência do arquivo de socket não é um *handshake* Wayland, e consultas D-Bus foram desativadas nos testes (sem barramento). A detecção não identifica qual compositor está por trás do socket.
+
+---
+
+## D. Regressão X11
+
+- **Preservados (idênticos ao baseline):** `src/MagnifierLinux.cpp`, `src/InputManager.cpp`, `include/InputManager.h`. Nenhum algoritmo de captura GLX/XComposite/XFixes/XDamage/XRandR/XInput2, overlay, grabs ou configuração foi alterado.
+- **Alterados nesta etapa:** `ui/lupa_linux_ui.py`, `tests/test_ui_tilde.py` (novo), `include/IMagnifier.h`, `tests/test_camera.cpp`, `include/DesktopInfo.h`, `src/DesktopInfo.cpp`, `src/main.cpp`, `Makefile`.
+- **Compilação:** `g++ -std=c++17 -Iinclude -fsyntax-only src/main.cpp` OK; `make clean && make -j2` OK.
+- **Testes:** `make test` OK — `test_camera`, `test_settings`, `test_desktop_info`, `test_ui_config.py`, `test_ui_tilde.py`.
+- **Compatibilidade:** `--print-default-config` permanece byte-idêntico ao baseline (4527 bytes); `--verificar-config` produz a mesma saída/código; o backend `x11` continua selecionável na sessão real.
+- **Não testado em ambiente gráfico real:** execução completa em `:0.0` (para não interferir na tela do usuário), overlay, captura e warp reais do ponteiro, grabs globais, `Gdk.Seat.grab`, sessão Wayland real, GNOME Magnifier/portais reais. Não havia Xvfb/Xephyr/Weston disponíveis.
+
+## E. Git
+
+- Branch: `preparacao-wayland`; baseline `ad148b2`; HEAD de código: `2e3f62e`. O commit deste relatório vem imediatamente depois (`git log -1` mostra o HEAD final).
+- Commits criados nesta etapa: `478c66d` (TLDE), `e88b324` (contrato `IMagnifier`), `2e3f62e` (detecção), mais o commit documental deste relatório.
+- Árvore de trabalho limpa ao final; nenhuma alteração foi feita em `main`.
+- Reversão possível: `git revert <hash>` para cada commit, ou `git checkout main` para voltar ao baseline. Backup integral em `/home/Nilo/Documentos/Lupa_Linux-main-backup-preparacao-wayland`.
+
+## F. Próximas etapas
+
+- **Implementado:** abstração `IMagnifier` com contrato explícito, conversão de keysyms via XKBcommon, keycode TLDE correto, detecção de ambiente com classificação de ambiguidade, ponto de seleção de backend e recusa honesta do Wayland.
+- **Testado apenas por simulação:** cenários Wayland de `test_ui_tilde.py` e `test_desktop_info.py`, socket Wayland falso, conflitos de variáveis.
+- **Depende de sessão Wayland real:** resolução do keycode via `GdkKeymap` do seat Wayland, `Gdk.Seat.grab`, janelas/overlay, ponteiro global, `wl_output`, captura de tela.
+- **Depende do compositor GNOME:** `org.gnome.Magnifier`, integração com o shell e política de elevação; a sugestão `wayland-gnome` só é feita quando o serviço responde.
+- **Depende de portais e permissões:** `ScreenCast`, `GlobalShortcuts`, `InputCapture` e o consentimento do usuário; `hasPortalDesktop`/`hasEvdevAccess` são apenas sinais, não autorização.
+- **Recomendação:** o projeto está pronto para **iniciar** o backend Wayland. Começar por uma implementação `IMagnifier` que declare explicitamente o que não suporta, validar o keycode em Wayland real antes de confiar nos atalhos, e habilitar `GraphicsBackend::Wayland*` em `backendImplemented()` somente quando a captura, a ampliação e o ponteiro estiverem funcionais.
