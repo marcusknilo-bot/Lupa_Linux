@@ -33,26 +33,66 @@ ICON = os.path.join(HERE, "lupa_linux.png")
 DOCS = os.path.normpath(os.path.join(HERE, "..", "docs"))
 VERSION = "2.2 (clone para Linux)"
 
-def tilde_hardware_keycode():
-    """Hardware keycode GDK da tecla física à esquerda do 1 (TLDE).
+# Tecla física TLDE (` à esquerda do 1, abaixo do Esc) na convenção do GDK.
+# evdev KEY_GRAVE = 41 (/usr/include/linux/input-event-codes.h). O XKB
+# "evdev" usado no X11 define <TLDE> = 49 (evdev + 8) e o GDK no Wayland
+# também reporta evdev + 8 em hardware_keycode. Portanto o código é 49 nos
+# dois backends: não existe deslocamento extra a aplicar conforme a sessão.
+EVDEV_KEY_GRAVE = 41
+GDK_KEYCODE_OFFSET = 8
+TLDE_GDK_KEYCODE = EVDEV_KEY_GRAVE + GDK_KEYCODE_OFFSET  # 49
 
-    A lupa chama essa tecla de "grave" por posição física, independentemente
-    do símbolo produzido pelo layout (no ABNT2 ela produz apóstrofo). O GDK
-    expõe keycodes diferentes por backend: no X11 é o keycode do servo X; no
-    Wayland é o keycode evdev + 8. Quando o nível base do mapa tem "grave" ou
-    "~", usamos o code informado pelo próprio GDK; caso contrário (ABNT2,
-    onde "grave" fica em outro nível de outra tecla), usamos o code evdev
-    de TLDE (49) com o deslocamento do backend, em vez de um número fixo.
+
+def tilde_keycode_from_keymap(keymap):
+    """Resolve o hardware_keycode GDK da TLDE a partir de um mapa de teclas.
+
+    `keymap` pode ser um Gdk.Keymap real ou um objeto de teste com os mesmos
+    métodos. A identificação é primariamente física (49), não pelo símbolo do
+    nível 0: no ABNT2 a TLDE produz apóstrofo e no US produz ` / ~. O símbolo
+    só é usado como último recurso quando o código esperado não existe no
+    mapa (layouts com keycodes não-evdev); nesse caso o resultado é uma
+    aproximação que precisa de validação em sessão real.
     """
-    keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
-    for keyval in (Gdk.KEY_grave, Gdk.KEY_asciitilde):
-        _count, entries = keymap.get_entries_for_keyval(keyval)
-        for entry in entries:
-            if entry.group == 0 and entry.level == 0:
-                return entry.keycode
-    wayland = (os.environ.get("XDG_SESSION_TYPE") == "wayland" or
-               bool(os.environ.get("WAYLAND_DISPLAY")))
-    return 49 + (8 if wayland else 0)
+    if keymap is None:
+        return TLDE_GDK_KEYCODE
+    try:
+        # GDK3: get_entries_for_keycode -> (count, keys, keyvals);
+        # get_entries_for_keyval -> (count, keys). O primeiro par é o que importa.
+        result = keymap.get_entries_for_keycode(TLDE_GDK_KEYCODE)
+        count = result[0]
+        entries = result[1] if len(result) > 1 else ()
+    except Exception:
+        count, entries = 0, ()
+    if count and entries:
+        return TLDE_GDK_KEYCODE
+    for keyval in (Gdk.KEY_grave, Gdk.KEY_asciitilde,
+                   Gdk.KEY_dead_grave, Gdk.KEY_dead_tilde):
+        try:
+            _count, entries = keymap.get_entries_for_keyval(keyval)
+        except Exception:
+            continue
+        for entry in entries or ():
+            code = getattr(entry, "keycode", 0)
+            if code:
+                return code
+    return TLDE_GDK_KEYCODE
+
+
+def tilde_hardware_keycode():
+    """Hardware_keycode GDK da tecla física à esquerda do 1 (TLDE).
+
+    Não consulta XDG_SESSION_TYPE/WAYLAND_DISPLAY: o GDK fornece evdev + 8
+    tanto no X11 (keycodes evdev) quanto no Wayland. Somar 8 novamente, como
+    na versão anterior, produzia 57 — outra tecla física.
+    """
+    display = Gdk.Display.get_default()
+    if display is None:
+        return TLDE_GDK_KEYCODE
+    try:
+        keymap = Gdk.Keymap.get_for_display(display)
+    except Exception:
+        keymap = None
+    return tilde_keycode_from_keymap(keymap)
 
 
 SPEED_LABELS = ["Mais lenta", "Lenta", "Média", "Rápida", "Instantânea"]

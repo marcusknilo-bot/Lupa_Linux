@@ -37,6 +37,7 @@ $(OBJDIR)/test_%: tests/test_%.cpp $(TEST_OBJECTS)
 test: $(TEST_BINS) $(TARGET)
 	@for t in $(TEST_BINS); do echo "== $$t"; ./$$t || exit 1; done
 	@echo "== tests/test_ui_config.py"; python3 tests/test_ui_config.py ./$(TARGET)
+	@echo "== tests/test_ui_tilde.py"; python3 tests/test_ui_tilde.py
 
 # Ferramentas para testes na tela (screenshot, pixel, teclas simuladas, atalhos)
 TOOLS = $(OBJDIR)/tools/shot $(OBJDIR)/tools/pix $(OBJDIR)/tools/grabcheck $(OBJDIR)/tools/keys $(OBJDIR)/tools/setbg $(OBJDIR)/tools/blink
