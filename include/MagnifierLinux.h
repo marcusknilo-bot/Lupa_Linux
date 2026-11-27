@@ -41,24 +41,26 @@ public:
     void render() override;
     void shutdown() override;
 
+    // Mantém o nome qualificado usado por main.cpp; a definição vive na
+    // interface comum a todos os backends.
+    using Monitors = IMagnifier::Monitors;
+
     // Posição atual do ponteiro (consulta ao servidor X). Usado pela Camera,
     // que no original lia Cursor.Position diretamente.
-    Point2D queryPointer();
+    Point2D queryPointer() override;
 
     // Monitores (XRandR) em coordenadas da tela virtual e o índice do principal
-    struct Monitors {
-        std::vector<Rect2D> rects;
-        int primary = 0;
-    };
-    Monitors queryMonitors();
+    Monitors queryMonitors() override;
     // Chamado na thread do loop quando a disposição dos monitores muda
-    void setMonitorsChangedCallback(std::function<void(const Monitors&)> cb) { _monitorsChanged = std::move(cb); }
+    void setMonitorsChangedCallback(std::function<void(const Monitors&)> cb) override {
+        _monitorsChanged = std::move(cb);
+    }
     // Move o ponteiro (Cursor.Position = ... no original)
-    void warpPointer(int x, int y);
+    void warpPointer(int x, int y) override;
 
-    int getWidth() const { return _width; }
-    int getHeight() const { return _height; }
-    bool isReady() const { return _display != nullptr; }
+    int getWidth() const override { return _width; }
+    int getHeight() const override { return _height; }
+    bool isReady() const override { return _display != nullptr; }
 
     // Handler global de erros X11: ignora erros assíncronos (janelas que
     // somem entre uma consulta e outra são normais) e os conta, para que o

@@ -2,6 +2,8 @@
 
 #include "LupaTypes.h"
 #include <array>
+#include <functional>
+#include <vector>
 
 namespace LupaLinux {
 
@@ -37,6 +39,13 @@ struct ReadingOverlay {
 // quadro pelo UpdateLoop (na mesma thread que chamou initialise()).
 class IMagnifier {
 public:
+    // Monitores em coordenadas da tela virtual (Screen.AllScreens) e o índice
+    // do principal. Tipos independentes de X11, para qualquer backend.
+    struct Monitors {
+        std::vector<Rect2D> rects;
+        int primary = 0;
+    };
+
     virtual ~IMagnifier() = default;
 
     virtual void initialise() = 0;
@@ -45,6 +54,16 @@ public:
     virtual void setReadingOverlay(const ReadingOverlay& overlay) = 0;
     virtual void render() = 0;
     virtual void shutdown() = 0;
+
+    // Serviços do servidor gráfico usados por Camera, Reading e main.cpp.
+    // Implementações padrão seguras mantêm os testes sem servidor gráfico.
+    virtual bool isReady() const { return true; }
+    virtual int getWidth() const { return 1920; }
+    virtual int getHeight() const { return 1080; }
+    virtual Point2D queryPointer() { return {0, 0}; }
+    virtual void warpPointer(int, int) {}
+    virtual Monitors queryMonitors() { return {}; }
+    virtual void setMonitorsChangedCallback(std::function<void(const Monitors&)>) {}
 };
 
 } // namespace LupaLinux
