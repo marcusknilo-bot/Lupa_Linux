@@ -143,6 +143,24 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Seleção inicial de backend. A detecção já distingue X11 de Wayland, mas
+    // nesta versão somente o backend X11 está implementado: não tentar usá-lo
+    // em uma sessão Wayland (nem via XWayland) como se fosse compatível.
+    const LupaLinux::DesktopInfo desktop = LupaLinux::DesktopInfo::query();
+    if (!LupaLinux::backendImplemented(desktop.recommendedBackend)) {
+        std::cerr << "[LupaLinux] Sessão Wayland detectada (XDG_SESSION_TYPE="
+                  << (desktop.sessionType.empty() ? "?" : desktop.sessionType)
+                  << ", WAYLAND_DISPLAY=" << (desktop.waylandDisplay.empty() ? "?" : desktop.waylandDisplay)
+                  << ").\n"
+                  << "[LupaLinux] Backend sugerido: " << LupaLinux::backendName(desktop.recommendedBackend)
+                  << ". Ele ainda não foi implementado; esta versão suporta apenas X11.\n"
+                  << "[LupaLinux] O backend X11 não enxerga camadas de um compositor Wayland, "
+                     "mesmo através do XWayland. Use uma sessão X11.\n"
+                  << "[LupaLinux] Detalhes: ./lupa_linux --diagnostico\n";
+        for (const auto& w : desktop.warnings()) std::cerr << "[LupaLinux] Aviso: " << w << "\n";
+        return 2;
+    }
+
     // Program.cs: só uma lupa por vez. A segunda avisa e traz a janela da primeira.
     LupaLinux::SingleInstance instance;
     if (!instance.acquire()) {
@@ -207,7 +225,7 @@ int main(int argc, char** argv) {
         std::cout << "[LupaLinux] Monitores: " << monitors.rects.size() << "\n";
     }
     // O que este ambiente desenha fora de janelas X não aparece na lupa
-    for (const auto& w : LupaLinux::DesktopInfo::query().warnings()) {
+    for (const auto& w : desktop.warnings()) {
         std::cout << "[LupaLinux] Aviso: " << w << " (detalhes: ./lupa_linux --diagnostico)\n";
     }
     magnifier.setMonitorsChangedCallback([&camera, &reading](const LupaLinux::MagnifierLinux::Monitors& m) {
