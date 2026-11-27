@@ -1,5 +1,5 @@
 #include "LupaSettings.h"
-#include <X11/keysym.h>
+#include <xkbcommon/xkbcommon.h>
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -38,28 +38,28 @@ LupaSettings::LupaSettings()
 
 void LupaSettings::resetToDefaults() {
     Bindings.clear();
-    // XK_grave aqui significa a tecla física à esquerda do "1" (Keys 192 /
+    // XKB_KEY_grave aqui significa a tecla física à esquerda do "1" (Keys 192 /
     // VK_OEM_3 no original): ` no teclado americano, ' no ABNT2. O
     // InputManager a localiza pela posição (XKB "TLDE"), não pelo símbolo.
     // Atalhos padrão compatíveis com Glassbrick original:
     // Alt + ~  -> Zoom On/Off Toggle
-    Bindings.emplace_back(Modifiers::Alt, XK_grave, InputAction::ZoomOnToggle);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_grave, InputAction::ZoomOnToggle);
     // Alt + 1  -> Zoom In
-    Bindings.emplace_back(Modifiers::Alt, XK_1, InputAction::ZoomIn);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_1, InputAction::ZoomIn);
     // Alt + 2  -> Zoom Out
-    Bindings.emplace_back(Modifiers::Alt, XK_2, InputAction::ZoomOut);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_2, InputAction::ZoomOut);
     // Alt + 3  -> Ciclo de Velocidade de Zoom
-    Bindings.emplace_back(Modifiers::Alt, XK_3, InputAction::ZoomSpeedCycle);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_3, InputAction::ZoomSpeedCycle);
     // Alt + 4  -> Ciclo de Quantidade de Zoom
-    Bindings.emplace_back(Modifiers::Alt, XK_4, InputAction::ZoomAmountCycle);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_4, InputAction::ZoomAmountCycle);
     // Ctrl + ~ -> Ciclo de Modo de Rastreamento (Centre, Consistent, Border...)
-    Bindings.emplace_back(Modifiers::Control, XK_grave, InputAction::TrackModeCycle);
+    Bindings.emplace_back(Modifiers::Control, XKB_KEY_grave, InputAction::TrackModeCycle);
     // Ctrl+Alt+` -> Ciclo de Modo de Cores (Default, Invert, Adjust, Tint, Contrast)
     // DIFERENÇA INTENCIONAL: no original é ` sem modificador. No ABNT2 essa
     // tecla é o apóstrofo, que ficaria impossível de digitar com a lupa aberta.
-    Bindings.emplace_back(Modifiers::Control | Modifiers::Alt, XK_grave, InputAction::ColourModeCycle);
+    Bindings.emplace_back(Modifiers::Control | Modifiers::Alt, XKB_KEY_grave, InputAction::ColourModeCycle);
     // Alt + R  -> Modo Leitura (Reading Mode Toggle)
-    Bindings.emplace_back(Modifiers::Alt, XK_r, InputAction::ReadingModeToggle);
+    Bindings.emplace_back(Modifiers::Alt, XKB_KEY_r, InputAction::ReadingModeToggle);
 
     ProVersion = false;
     CurrentRenderMode = RenderMode::Fullscreen;

@@ -1,6 +1,9 @@
 CXX ?= g++
-CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Iinclude -MMD -MP
-LDFLAGS ?= -lX11 -lGL -l:libXext.so.6 -l:libXcomposite.so.1 -l:libXfixes.so.3 -l:libXi.so.6 -l:libXrandr.so.2 -l:libXdamage.so.1 -l:libatspi.so.0 -l:libgobject-2.0.so.0 -l:libglib-2.0.so.0 -lpthread
+# Representação portável dos nomes de teclas (substitui XStringToKeysym/XKeysymToString).
+XKB_CFLAGS := $(shell pkg-config --cflags xkbcommon 2>/dev/null)
+XKB_LIBS := $(shell pkg-config --libs xkbcommon 2>/dev/null || echo -lxkbcommon)
+CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Iinclude -MMD -MP $(XKB_CFLAGS)
+LDFLAGS ?= -lX11 -lGL -l:libXext.so.6 -l:libXcomposite.so.1 -l:libXfixes.so.3 -l:libXi.so.6 -l:libXrandr.so.2 -l:libXdamage.so.1 -l:libatspi.so.0 -l:libgobject-2.0.so.0 -l:libglib-2.0.so.0 -lpthread $(XKB_LIBS)
 
 SRCDIR = src
 OBJDIR = obj
@@ -23,13 +26,13 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 	@mkdir -p $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# Testes sem servidor X: só os objetos de lógica (libX11 entra apenas para
-# converter nomes de teclas)
+# Testes sem servidor X: só os objetos de lógica (xkbcommon substitui a
+# conversão de nomes de teclas que antes exigia libX11)
 TEST_OBJECTS = $(OBJDIR)/Camera.o $(OBJDIR)/LupaSettings.o $(OBJDIR)/SettingsFile.o
 TEST_BINS = $(OBJDIR)/test_camera $(OBJDIR)/test_settings
 
 $(OBJDIR)/test_%: tests/test_%.cpp $(TEST_OBJECTS)
-	$(CXX) $(CXXFLAGS) $< $(TEST_OBJECTS) -o $@ -lX11 -lpthread
+	$(CXX) $(CXXFLAGS) $< $(TEST_OBJECTS) -o $@ -lpthread $(XKB_LIBS)
 
 test: $(TEST_BINS) $(TARGET)
 	@for t in $(TEST_BINS); do echo "== $$t"; ./$$t || exit 1; done

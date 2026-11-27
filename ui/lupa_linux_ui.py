@@ -33,8 +33,27 @@ ICON = os.path.join(HERE, "lupa_linux.png")
 DOCS = os.path.normpath(os.path.join(HERE, "..", "docs"))
 VERSION = "2.2 (clone para Linux)"
 
-# Tecla física à esquerda do 1 (TLDE) no mapeamento evdev; a lupa a chama de "grave"
-TILDE_KEYCODE = 49
+def tilde_hardware_keycode():
+    """Hardware keycode GDK da tecla física à esquerda do 1 (TLDE).
+
+    A lupa chama essa tecla de "grave" por posição física, independentemente
+    do símbolo produzido pelo layout (no ABNT2 ela produz apóstrofo). O GDK
+    expõe keycodes diferentes por backend: no X11 é o keycode do servo X; no
+    Wayland é o keycode evdev + 8. Quando o nível base do mapa tem "grave" ou
+    "~", usamos o code informado pelo próprio GDK; caso contrário (ABNT2,
+    onde "grave" fica em outro nível de outra tecla), usamos o code evdev
+    de TLDE (49) com o deslocamento do backend, em vez de um número fixo.
+    """
+    keymap = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
+    for keyval in (Gdk.KEY_grave, Gdk.KEY_asciitilde):
+        _count, entries = keymap.get_entries_for_keyval(keyval)
+        for entry in entries:
+            if entry.group == 0 and entry.level == 0:
+                return entry.keycode
+    wayland = (os.environ.get("XDG_SESSION_TYPE") == "wayland" or
+               bool(os.environ.get("WAYLAND_DISPLAY")))
+    return 49 + (8 if wayland else 0)
+
 
 SPEED_LABELS = ["Mais lenta", "Lenta", "Média", "Rápida", "Instantânea"]
 AMOUNT_LABELS = ["Mínimo", "Pequeno", "Médio", "Grande", "Enorme"]
@@ -163,7 +182,7 @@ class ShortcutEntry(Gtk.Box):
             mods.append("Alt")
         if state & Gdk.ModifierType.SHIFT_MASK:
             mods.append("Shift")
-        if event.hardware_keycode == TILDE_KEYCODE:
+        if event.hardware_keycode == tilde_hardware_keycode():
             name = "grave"
         else:
             # Tecla "base" (sem Shift), como a lupa compara: pela tecla física

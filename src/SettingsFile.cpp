@@ -7,9 +7,7 @@
 // (glassbrick_config.json), que era "Chave=valor" sem seções.
 
 #include "LupaSettings.h"
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/keysym.h>
+#include <xkbcommon/xkbcommon.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -170,13 +168,13 @@ std::string formatFloat(float f) {
 
 std::string formatBool(bool b) { return b ? "true" : "false"; }
 
-KeySym keySymFromName(const std::string& token) {
+xkb_keysym_t keySymFromName(const std::string& token) {
     const std::string l = lower(token);
     // A tecla à esquerda do 1 (VK_OEM_3), por posição física
-    if (l == "grave" || l == "`" || l == "til" || l == "crase") return XK_grave;
+    if (l == "grave" || l == "`" || l == "til" || l == "crase") return XKB_KEY_grave;
     if (token.size() == 1) {
         unsigned char c = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(token[0])));
-        if (c >= 0x20 && c < 0x7f) return c; // Latin-1: KeySym == código do caractere
+        if (c >= 0x20 && c < 0x7f) return c; // Latin-1: keysym == código do caractere
     }
     // Um único caractere fora do ASCII, em UTF-8 (ex.: "ç" do ABNT2)
     const auto* u = reinterpret_cast<const unsigned char*>(token.data());
@@ -187,20 +185,19 @@ KeySym keySymFromName(const std::string& token) {
         cp = ((u[0] & 0x0Fu) << 12) | ((u[1] & 0x3Fu) << 6) | (u[2] & 0x3Fu);
     }
     if (cp >= 0xA0) {
-        KeySym sym = cp < 0x100 ? cp : 0x1000000 | cp; // Latin-1 direto; o resto, KeySym Unicode
-        KeySym lowerSym = sym, upperSym = sym;
-        XConvertCase(sym, &lowerSym, &upperSym);
-        return lowerSym;
+        const xkb_keysym_t sym = cp < 0x100 ? static_cast<xkb_keysym_t>(cp)
+                                            : static_cast<xkb_keysym_t>(0x1000000 | cp); // Latin-1 direto; o resto, Unicode
+        return xkb_keysym_to_lower(sym);
     }
-    KeySym sym = XStringToKeysym(token.c_str());
-    if (sym == NoSymbol) sym = XStringToKeysym(l.c_str());
+    xkb_keysym_t sym = xkb_keysym_from_name(token.c_str(), XKB_KEYSYM_NO_FLAGS);
+    if (sym == XKB_KEY_NoSymbol) sym = xkb_keysym_from_name(l.c_str(), XKB_KEYSYM_NO_FLAGS);
     // Letras maiúsculas e minúsculas são a mesma tecla
-    if (sym >= XK_A && sym <= XK_Z) sym = sym - XK_A + XK_a;
+    if (sym >= XKB_KEY_A && sym <= XKB_KEY_Z) sym = sym - XKB_KEY_A + XKB_KEY_a;
     return sym;
 }
 
-bool isModifierKeySym(KeySym sym) {
-    return (sym >= XK_Shift_L && sym <= XK_Hyper_R) || sym == XK_ISO_Level3_Shift;
+bool isModifierKeySym(xkb_keysym_t sym) {
+    return (sym >= XKB_KEY_Shift_L && sym <= XKB_KEY_Hyper_R) || sym == XKB_KEY_ISO_Level3_Shift;
 }
 
 } // namespace
@@ -222,8 +219,14 @@ std::string bindingToString(Modifiers modifiers, unsigned int keySym) {
     if (has(Modifiers::Windows)) out += "Super+";
     if (has(Modifiers::Alt)) out += "Alt+";
     if (has(Modifiers::Shift)) out += "Shift+";
-    const char* name = (keySym == XK_grave) ? "grave" : XKeysymToString(keySym);
-    out += name ? name : "?";
+    char nameBuf[64] = {0};
+    const char* name = "?";
+    if (keySym == XKB_KEY_grave) {
+        name = "grave";
+    } else if (xkb_keysym_get_name(static_cast<xkb_keysym_t>(keySym), nameBuf, sizeof(nameBuf)) > 0) {
+        name = nameBuf;
+    }
+    out += name;
     return out;
 }
 
@@ -249,8 +252,8 @@ std::optional<std::pair<Modifiers, unsigned int>> parseBinding(const std::string
             return std::nullopt;
         }
     }
-    KeySym sym = keySymFromName(parts.back());
-    if (sym == NoSymbol) {
+    xkb_keysym_t sym = keySymFromName(parts.back());
+    if (sym == XKB_KEY_NoSymbol) {
         error = "tecla desconhecida \"" + parts.back() + "\"";
         return std::nullopt;
     }
@@ -524,7 +527,7 @@ std::string LupaSettings::toConfigText() const {
 
     o << "[Mouse e teclado]\n"
       << "MouseModifiers = " << [&] {
-             std::string s = bindingToString(MouseModifiers, XK_a);
+             std::string s = bindingToString(MouseModifiers, XKB_KEY_a);
              return s.substr(0, s.size() - 2); // tira o "+a"
          }() << "        # modificador usado com a roda para dar zoom (Ctrl, Alt, Shift, Super)\n"
       << "MouseFlip = " << formatBool(MouseFlip) << "            # inverte o sentido da roda\n"

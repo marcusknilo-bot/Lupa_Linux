@@ -1,7 +1,7 @@
 // Testes da leitura/escrita do arquivo de configuração. Rode com `make test`.
 
 #include "LupaSettings.h"
-#include <X11/keysym.h>
+#include <xkbcommon/xkbcommon.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -49,8 +49,8 @@ void testDefaults() {
     std::puts("Padrões");
     LupaSettings s;
     check(s.Bindings.size() == 8, "8 atalhos, um por ação");
-    check(bindingIs(s, InputAction::ZoomOnToggle, Modifiers::Alt, XK_grave), "ZoomOnToggle = Alt+grave");
-    check(bindingIs(s, InputAction::ColourModeCycle, Modifiers::Control | Modifiers::Alt, XK_grave),
+    check(bindingIs(s, InputAction::ZoomOnToggle, Modifiers::Alt, XKB_KEY_grave), "ZoomOnToggle = Alt+grave");
+    check(bindingIs(s, InputAction::ColourModeCycle, Modifiers::Control | Modifiers::Alt, XKB_KEY_grave),
           "ColourModeCycle = Ctrl+Alt+grave (trocado: não prende o apóstrofo no ABNT2)");
     check(s.CurrentTrackModeActual.getMode() == TrackMode::Centre, "rastreamento inicial Centre");
 }
@@ -69,7 +69,7 @@ void testRoundTrip() {
     a.ColourInvertSaturation = 0.25f;
     a.TrackFocus = false;
     a.MouseModifiers = Modifiers::Control | Modifiers::Shift;
-    a.setBinding(InputAction::ReadingModeToggle, Modifiers::Windows, XK_F5);
+    a.setBinding(InputAction::ReadingModeToggle, Modifiers::Windows, XKB_KEY_F5);
     a.setBinding(InputAction::ZoomAmountCycle, Modifiers::NoModifier, 0);
 
     const std::string p1 = tempPath("a.conf"), p2 = tempPath("b.conf");
@@ -88,7 +88,7 @@ void testRoundTrip() {
           "modo e lista de modos do ciclo");
     check(b.ColourContrast == ContrastMode::BlueAndYellow && b.ColourTint == TintColour::Rose, "enums de cor");
     check(b.MouseModifiers == (Modifiers::Control | Modifiers::Shift), "MouseModifiers = Ctrl+Shift");
-    check(bindingIs(b, InputAction::ReadingModeToggle, Modifiers::Windows, XK_F5), "atalho Super+F5");
+    check(bindingIs(b, InputAction::ReadingModeToggle, Modifiers::Windows, XKB_KEY_F5), "atalho Super+F5");
     check(b.bindingFor(InputAction::ZoomAmountCycle) == nullptr, "atalho desligado (nenhum)");
     std::filesystem::remove(p1);
     std::filesystem::remove(p2);
@@ -98,24 +98,24 @@ void testBindingParsing() {
     std::puts("Texto de atalhos");
     std::string err;
     auto b1 = parseBinding("ctrl + ALT + Grave", err);
-    check(b1 && b1->first == (Modifiers::Control | Modifiers::Alt) && b1->second == XK_grave,
+    check(b1 && b1->first == (Modifiers::Control | Modifiers::Alt) && b1->second == XKB_KEY_grave,
           "\"ctrl + ALT + Grave\" (maiúsculas e espaços)");
     auto b2 = parseBinding("Alt+R", err);
-    check(b2 && b2->second == XK_r, "\"Alt+R\" = mesma tecla que Alt+r");
+    check(b2 && b2->second == XKB_KEY_r, "\"Alt+R\" = mesma tecla que Alt+r");
     auto b3 = parseBinding("Super+F12", err);
-    check(b3 && b3->first == Modifiers::Windows && b3->second == XK_F12, "\"Super+F12\"");
+    check(b3 && b3->first == Modifiers::Windows && b3->second == XKB_KEY_F12, "\"Super+F12\"");
     auto b4 = parseBinding("nenhum", err);
     check(b4 && b4->second == 0, "\"nenhum\" desliga");
     check(!parseBinding("Hyper+a", err), "modificador inválido é rejeitado");
     check(!parseBinding("Alt+teclaquenaoexiste", err), "tecla inválida é rejeitada");
     check(!parseBinding("Ctrl+Alt", err), "só modificadores é rejeitado");
     auto b5 = parseBinding("Ctrl+Alt+ç", err);
-    check(b5 && b5->second == XK_ccedilla, "\"Ctrl+Alt+ç\" (UTF-8) = tecla ç do ABNT2");
+    check(b5 && b5->second == XKB_KEY_ccedilla, "\"Ctrl+Alt+ç\" (UTF-8) = tecla ç do ABNT2");
     auto b6 = parseBinding("Alt+Ç", err);
-    check(b6 && b6->second == XK_ccedilla, "\"Alt+Ç\" = mesma tecla que Alt+ç");
+    check(b6 && b6->second == XKB_KEY_ccedilla, "\"Alt+Ç\" = mesma tecla que Alt+ç");
     auto b7 = parseBinding("Alt+'", err);
-    check(b7 && b7->second == XK_apostrophe, "\"Alt+'\"");
-    check(bindingToString(Modifiers::Control | Modifiers::Alt, XK_grave) == "Ctrl+Alt+grave", "escrita Ctrl+Alt+grave");
+    check(b7 && b7->second == XKB_KEY_apostrophe, "\"Alt+'\"");
+    check(bindingToString(Modifiers::Control | Modifiers::Alt, XKB_KEY_grave) == "Ctrl+Alt+grave", "escrita Ctrl+Alt+grave");
 }
 
 void testInvalidValues() {
@@ -142,7 +142,7 @@ void testInvalidValues() {
     check(s.ClampEdge && hasWarningContaining(w, "ClampEdge"), "booleano inválido");
     check(s.TrackBorderSizeBorder == 0.75f, "vírgula decimal aceita (0,75)");
     check(hasWarningContaining(w, "OpcaoQueNaoExiste"), "opção desconhecida avisada");
-    check(bindingIs(s, InputAction::ZoomIn, Modifiers::Alt, XK_1) && hasWarningContaining(w, "ZoomIn"),
+    check(bindingIs(s, InputAction::ZoomIn, Modifiers::Alt, XKB_KEY_1) && hasWarningContaining(w, "ZoomIn"),
           "atalho inválido mantém o padrão");
     check(hasWarningContaining(w, "mesmo atalho"), "dois atalhos iguais (ZoomIn e ZoomOut = Alt+1) avisados");
     check(hasWarningContaining(w, "AcaoInventada"), "ação desconhecida avisada");
@@ -209,7 +209,7 @@ void testReload() {
     m.requestReload();
     check(m.applyPendingReload(w) && modified == 1, "recarregou e avisou os ouvintes (evento Modified)");
     check(m.getSettings().RefreshRate == 30, "novo valor aplicado");
-    check(bindingIs(m.getSettings(), InputAction::ColourModeCycle, Modifiers::Control | Modifiers::Shift, XK_F12),
+    check(bindingIs(m.getSettings(), InputAction::ColourModeCycle, Modifiers::Control | Modifiers::Shift, XKB_KEY_F12),
           "novo atalho aplicado");
     check(!m.applyPendingReload(w) && modified == 1, "o pedido é consumido (não recarrega duas vezes)");
 

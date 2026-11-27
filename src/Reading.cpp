@@ -1,6 +1,6 @@
 #include "Reading.h"
 #include "Camera.h"
-#include <X11/keysym.h>
+#include <xkbcommon/xkbcommon.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -96,14 +96,14 @@ void Reading::onKeyDown(unsigned long keySym, bool shiftHeld) {
     if (!_active) return;
     _flag.shiftKey = shiftHeld;
     switch (keySym) {
-        case XK_Escape: _turnOffTimer = true; break;
-        case XK_a: _flag.speedMinus = true; break;
-        case XK_d: _flag.speedPlus = true; break;
-        case XK_e: _flag.linePlus = true; break;
-        case XK_f: _flag.lineDown = true; break;
-        case XK_q: _flag.lineMinus = true; break;
-        case XK_s: _flag.moveDown = true; break;
-        case XK_w: _flag.moveUp = true; break;
+        case XKB_KEY_Escape: _turnOffTimer = true; break;
+        case XKB_KEY_a: _flag.speedMinus = true; break;
+        case XKB_KEY_d: _flag.speedPlus = true; break;
+        case XKB_KEY_e: _flag.linePlus = true; break;
+        case XKB_KEY_f: _flag.lineDown = true; break;
+        case XKB_KEY_q: _flag.lineMinus = true; break;
+        case XKB_KEY_s: _flag.moveDown = true; break;
+        case XKB_KEY_w: _flag.moveUp = true; break;
         default: _flag.pan = false; break;
     }
 }
@@ -115,8 +115,8 @@ void Reading::onOtherKey() {
 
 void Reading::onKeyUp(unsigned long keySym) {
     std::lock_guard<std::recursive_mutex> lock(_mutex);
-    if (keySym == XK_f) _flag.lineDown = false;
-    else if (keySym == XK_r) _flag.lineUp = false;
+    if (keySym == XKB_KEY_f) _flag.lineDown = false;
+    else if (keySym == XKB_KEY_r) _flag.lineUp = false;
 }
 
 // --------------------------------------------------------------------------
