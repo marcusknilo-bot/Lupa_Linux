@@ -12,6 +12,8 @@ using namespace LupaLinux;
 
 namespace {
 
+constexpr int W = 1366, H = 768;
+
 struct FakeMagnifier : IMagnifier {
     float zoom = 1.0f, x = 0.0f, y = 0.0f;
     void initialise() override {}
@@ -20,9 +22,14 @@ struct FakeMagnifier : IMagnifier {
     void setReadingOverlay(const ReadingOverlay&) override {}
     void render() override {}
     void shutdown() override {}
+    bool isReady() const override { return true; }
+    int getWidth() const override { return W; }
+    int getHeight() const override { return H; }
+    Point2D queryPointer() override { return {0, 0}; }
+    void warpPointer(int, int) override {}
+    Monitors queryMonitors() override { return {}; }
+    void setMonitorsChangedCallback(std::function<void(const Monitors&)>) override {}
 };
-
-constexpr int W = 1366, H = 768;
 
 struct Fixture;
 const Fixture* g_last = nullptr;

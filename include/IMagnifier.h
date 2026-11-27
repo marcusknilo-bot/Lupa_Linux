@@ -55,15 +55,38 @@ public:
     virtual void render() = 0;
     virtual void shutdown() = 0;
 
-    // Serviços do servidor gráfico usados por Camera, Reading e main.cpp.
-    // Implementações padrão seguras mantêm os testes sem servidor gráfico.
-    virtual bool isReady() const { return true; }
-    virtual int getWidth() const { return 1920; }
-    virtual int getHeight() const { return 1080; }
-    virtual Point2D queryPointer() { return {0, 0}; }
-    virtual void warpPointer(int, int) {}
-    virtual Monitors queryMonitors() { return {}; }
-    virtual void setMonitorsChangedCallback(std::function<void(const Monitors&)>) {}
+    // Serviços obrigatórios usados por Camera, Reading e main.cpp.
+    // Não existem implementações padrão: um backend que não consegue oferecer
+    // um desses serviços deve implementar explicitamente a
+    // indisponibilidade, em vez de herdar valores que parecem válidos.
+    //
+    // Convenção de coordenadas: pixels da tela virtual, origem no canto
+    // superior esquerdo, Y crescendo para baixo (mesmo espaço de Camera e
+    // Reading). getWidth()/getHeight() devolvem a área útil em pixels.
+
+    // true somente após inicialização real e com o backend operacional.
+    virtual bool isReady() const = 0;
+    virtual int getWidth() const = 0;
+    virtual int getHeight() const = 0;
+
+    // Posição atual do ponteiro em pixels de tela. Não há código de erro:
+    // backend que não possa consultá-lo não deve se declarar pronto.
+    virtual Point2D queryPointer() = 0;
+
+    // Solicita mover o ponteiro. Onde o compositor não permitir isso, a
+    // implementação deve tratar a limitação explicitamente e não fingir
+    // que a operação foi realizada.
+    virtual void warpPointer(int x, int y) = 0;
+
+    // Snapshot dos monitores. rects vazio significa "não suportado ou
+    // desconhecido"; primary é um índice válido em rects (0 se vazio).
+    // O backend não deve devolver referências a dados internos mutáveis.
+    virtual Monitors queryMonitors() = 0;
+
+    // Callback de mudança de monitores. Os dados são um snapshot e podem
+    // chegar na thread do backend; consumidores devem sincronizar o acesso
+    // (Camera e Reading já usam mutex).
+    virtual void setMonitorsChangedCallback(std::function<void(const Monitors&)> cb) = 0;
 };
 
 } // namespace LupaLinux
