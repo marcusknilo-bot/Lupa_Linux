@@ -29,10 +29,15 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 # Testes sem servidor X: só os objetos de lógica (xkbcommon substitui a
 # conversão de nomes de teclas que antes exigia libX11)
 TEST_OBJECTS = $(OBJDIR)/Camera.o $(OBJDIR)/LupaSettings.o $(OBJDIR)/SettingsFile.o
-TEST_BINS = $(OBJDIR)/test_camera $(OBJDIR)/test_settings
+TEST_BINS = $(OBJDIR)/test_camera $(OBJDIR)/test_settings $(OBJDIR)/test_desktop_info
 
 $(OBJDIR)/test_%: tests/test_%.cpp $(TEST_OBJECTS)
 	$(CXX) $(CXXFLAGS) $< $(TEST_OBJECTS) -o $@ -lpthread $(XKB_LIBS)
+
+# A detecção de ambiente usa Xlib diretamente; teste separado para não exigir
+# X11 dos testes de lógica pura.
+$(OBJDIR)/test_desktop_info: tests/test_desktop_info.cpp $(OBJDIR)/DesktopInfo.o
+	$(CXX) $(CXXFLAGS) $< $(OBJDIR)/DesktopInfo.o -o $@ -lX11
 
 test: $(TEST_BINS) $(TARGET)
 	@for t in $(TEST_BINS); do echo "== $$t"; ./$$t || exit 1; done

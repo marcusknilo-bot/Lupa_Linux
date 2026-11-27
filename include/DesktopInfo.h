@@ -24,6 +24,7 @@ bool backendImplemented(GraphicsBackend backend);
 struct DesktopInfo {
     bool connected = false;
     bool isWayland = false;
+    bool ambiguous = false;       // indicadores conflitantes/insuficientes
     std::string session;          // $XDG_CURRENT_DESKTOP
     std::string sessionType;      // $XDG_SESSION_TYPE
     std::string waylandDisplay;   // $WAYLAND_DISPLAY

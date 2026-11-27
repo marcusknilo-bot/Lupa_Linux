@@ -2,6 +2,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
@@ -98,6 +99,26 @@ std::string envOrEmpty(const char* name) {
     return value ? value : "";
 }
 
+std::string lowerAscii(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+// Verifica se WAYLAND_DISPLAY aponta para um socket realmente acessível.
+// known=false significa que não há como verificar (sem XDG_RUNTIME_DIR).
+bool waylandSocketAccessible(const std::string& display, bool& known) {
+    known = false;
+    if (display.empty()) return false;
+    if (display[0] == '/') {
+        known = true;
+        return access(display.c_str(), F_OK) == 0;
+    }
+    const std::string runtimeDir = envOrEmpty("XDG_RUNTIME_DIR");
+    if (runtimeDir.empty()) return false;
+    known = true;
+    return access((runtimeDir + "/" + display).c_str(), F_OK) == 0;
+}
+
 } // namespace
 
 const char* backendName(GraphicsBackend backend) {
@@ -119,22 +140,14 @@ DesktopInfo DesktopInfo::query() {
     info.session = envOrEmpty("XDG_CURRENT_DESKTOP");
     info.sessionType = envOrEmpty("XDG_SESSION_TYPE");
     info.waylandDisplay = envOrEmpty("WAYLAND_DISPLAY");
-    // XWayland also faz parte de uma sessão Wayland: não tratar DISPLAY como
-    // compatibilidade X11 completa nesse caso.
-    info.isWayland = info.sessionType == "wayland" || !info.waylandDisplay.empty();
+    const std::string type = lowerAscii(info.sessionType);
+    const bool hasDisplay = !envOrEmpty("DISPLAY").empty();
+    bool socketKnown = false;
+    const bool socketOk = waylandSocketAccessible(info.waylandDisplay, socketKnown);
 
-    if (info.isWayland) {
-        if (!info.waylandDisplay.empty()) {
-            const std::string runtimeDir = envOrEmpty("XDG_RUNTIME_DIR");
-            if (!info.waylandDisplay.empty() && info.waylandDisplay[0] == '/') {
-                info.connected = access(info.waylandDisplay.c_str(), F_OK) == 0;
-            } else if (!runtimeDir.empty()) {
-                const std::string socket = runtimeDir + "/" + info.waylandDisplay;
-                info.connected = access(socket.c_str(), F_OK) == 0;
-            } else {
-                info.connected = true; // não dá para verificar o socket sem XDG_RUNTIME_DIR
-            }
-        }
+    auto detectWaylandResources = [&]() {
+        info.isWayland = true;
+        info.connected = !info.waylandDisplay.empty() && (socketKnown ? socketOk : true);
         info.hasGnomeMagnifier = hasDbusOwner("org.gnome.Magnifier");
         info.hasPortalDesktop = hasDbusOwner("org.freedesktop.portal.Desktop");
         info.hasEvdevAccess = canReadInputEvents();
@@ -145,10 +158,36 @@ DesktopInfo DesktopInfo::query() {
         } else if (info.hasPortalDesktop) {
             info.recommendedBackend = GraphicsBackend::WaylandPipeWire;
         }
+    };
+
+    // XDG_SESSION_TYPE é o critério primário. XWayland continua sendo sessão
+    // Wayland mesmo com DISPLAY definido, por isso o backend X11 não é usado.
+    if (type == "wayland") {
+        detectWaylandResources();
         return info;
     }
 
-    info.recommendedBackend = GraphicsBackend::X11;
+    if (type == "x11") {
+        info.recommendedBackend = GraphicsBackend::X11;
+        // WAYLAND_DISPLAY sem socket acessível é variável residual: ignorada.
+        // Com socket ativo há sinal conflitante; mantém X11, mas avisa.
+        if (socketKnown && socketOk) info.ambiguous = true;
+    } else if (!info.waylandDisplay.empty() && socketOk) {
+        // Sem tipo declarado, mas com socket Wayland ativo: tratar como Wayland
+        // e registrar que a decisão veio de evidência parcial.
+        info.ambiguous = true;
+        detectWaylandResources();
+        return info;
+    } else if (!hasDisplay) {
+        // Sem X11 e sem Wayland confirmado: não escolher backend silenciosamente.
+        info.ambiguous = true;
+        info.recommendedBackend = GraphicsBackend::Unknown;
+        return info;
+    } else {
+        // Sessão X11 implícita (DISPLAY presente, sem wayland ativo).
+        info.recommendedBackend = GraphicsBackend::X11;
+    }
+
     Display* d = XOpenDisplay(nullptr);
     if (!d) return info;
     info.connected = true;
@@ -187,6 +226,12 @@ DesktopInfo DesktopInfo::query() {
 
 std::vector<std::string> DesktopInfo::warnings() const {
     std::vector<std::string> out;
+    if (ambiguous) {
+        out.push_back("ambiente ambíguo: XDG_SESSION_TYPE='" + sessionType +
+                      "', DISPLAY='" + (std::getenv("DISPLAY") ? std::getenv("DISPLAY") : "") +
+                      "', WAYLAND_DISPLAY='" + waylandDisplay +
+                      "'. Confira variáveis residuais antes de usar o backend X11.");
+    }
     if (isWayland) {
         out.push_back("sessão Wayland detectada: esta versão ainda não tem backend Wayland implementado "
                       "(somente X11 está operacional); a lupa não inicia nesta sessão.");
@@ -225,9 +270,19 @@ std::string DesktopInfo::report() const {
         for (const auto& line : warnings()) o << "  Aviso: " << line << "\n";
         return o.str();
     }
+    if (ambiguous && !connected) {
+        o << "  Ambiente: indeterminado (XDG_SESSION_TYPE='" << (sessionType.empty() ? "?" : sessionType)
+          << "', DISPLAY='" << (std::getenv("DISPLAY") ? std::getenv("DISPLAY") : "")
+          << "', WAYLAND_DISPLAY='" << (waylandDisplay.empty() ? "?" : waylandDisplay) << "')\n"
+          << "  Backend sugerido: " << backendName(recommendedBackend) << "\n"
+          << "  Backend implementado nesta versão: Somente x11 (Wayland ainda não implementado)\n";
+        for (const auto& line : warnings()) o << "  Aviso: " << line << "\n";
+        return o.str();
+    }
     if (!connected) {
         o << "  Não foi possível abrir o display X11 (DISPLAY=" << (std::getenv("DISPLAY") ? std::getenv("DISPLAY") : "")
           << ").\n";
+        for (const auto& line : warnings()) o << "  Aviso: " << line << "\n";
         return o.str();
     }
     const char* sessionType = std::getenv("XDG_SESSION_TYPE");

@@ -148,15 +148,20 @@ int main(int argc, char** argv) {
     // em uma sessão Wayland (nem via XWayland) como se fosse compatível.
     const LupaLinux::DesktopInfo desktop = LupaLinux::DesktopInfo::query();
     if (!LupaLinux::backendImplemented(desktop.recommendedBackend)) {
-        std::cerr << "[LupaLinux] Sessão Wayland detectada (XDG_SESSION_TYPE="
+        std::cerr << "[LupaLinux] Ambiente sem backend implementado (XDG_SESSION_TYPE="
                   << (desktop.sessionType.empty() ? "?" : desktop.sessionType)
                   << ", WAYLAND_DISPLAY=" << (desktop.waylandDisplay.empty() ? "?" : desktop.waylandDisplay)
-                  << ").\n"
+                  << ", DISPLAY=" << (std::getenv("DISPLAY") ? std::getenv("DISPLAY") : "?") << ").\n"
                   << "[LupaLinux] Backend sugerido: " << LupaLinux::backendName(desktop.recommendedBackend)
-                  << ". Ele ainda não foi implementado; esta versão suporta apenas X11.\n"
-                  << "[LupaLinux] O backend X11 não enxerga camadas de um compositor Wayland, "
-                     "mesmo através do XWayland. Use uma sessão X11.\n"
-                  << "[LupaLinux] Detalhes: ./lupa_linux --diagnostico\n";
+                  << ". Esta versão suporta apenas X11 em sessão X11 confirmada.\n";
+        if (desktop.isWayland) {
+            std::cerr << "[LupaLinux] Sessão Wayland detectada: o backend X11 não enxerga camadas de um "
+                         "compositor Wayland, mesmo através do XWayland. Use uma sessão X11.\n";
+        } else {
+            std::cerr << "[LupaLinux] Indicadores conflitantes ou insuficientes: não é seguro iniciar "
+                         "o backend X11. Defina XDG_SESSION_TYPE=x11 ou remova WAYLAND_DISPLAY residual.\n";
+        }
+        std::cerr << "[LupaLinux] Detalhes: ./lupa_linux --diagnostico\n";
         for (const auto& w : desktop.warnings()) std::cerr << "[LupaLinux] Aviso: " << w << "\n";
         return 2;
     }
