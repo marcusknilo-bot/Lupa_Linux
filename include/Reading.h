@@ -41,7 +41,8 @@ public:
     void activateToggle();
     bool isActive() const { return _activeAtomic; }
 
-    // Teclas capturadas enquanto ativo (ver InputManager). keySym é um KeySym X11.
+    // Teclas capturadas enquanto ativo (ver InputManager). keySym é um keysym XKB,
+    // com os mesmos valores dos KeySyms X11 usados pelo backend de entrada.
     void onKeyDown(unsigned long keySym, bool shiftHeld);
     void onKeyUp(unsigned long keySym);
     void onOtherKey();   // qualquer outra tecla (não modificadora) interrompe o pan

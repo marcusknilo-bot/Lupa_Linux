@@ -12,7 +12,7 @@
 namespace LupaLinux {
 
 // Atalho de teclado (KeyBinding.cs). Cada ação tem no máximo um atalho.
-// keySym é um KeySym X11; XK_grave tem significado especial: a tecla física à
+// keySym é um keysym XKB (mesmo valor do KeySym X11); XKB_KEY_grave tem significado especial: a tecla física à
 // esquerda do "1" (VK_OEM_3 no Windows), seja qual for o layout.
 struct KeyBinding {
     Modifiers modifiers;
