@@ -1,5 +1,4 @@
 # Lupa Linux
-
 Lupa de tela para Linux (X11), feita para ajudar quem tem baixa visão a usar o computador.
 
 Este projeto recria no Linux o comportamento do **Glassbrick**, uma lupa de tela antiga para Windows,
@@ -8,19 +7,42 @@ deficiência visual, baixa visão ou qualquer pessoa que precise ampliar a tela 
 de lupa no Linux fora do GNOME e do KDE, e aqui a ideia é oferecer uma que funcione em ambientes como
 o XFCE.
 
+
 > **Sem fins lucrativos.** Este projeto não tem nenhum intuito financeiro. Ele é livre para qualquer
 > pessoa usar, copiar, estudar, modificar e distribuir (licença [MIT](LICENSE)).
 
+
 ## O que ele faz
 
-- **Ampliação da tela inteira** com zoom suave, controlado pelo teclado (Alt + 1 / Alt + 2) ou por
-  Ctrl + roda do mouse.
+- **Ampliação da tela inteira** com zoom suave, controlado pelo teclado (Alt + 1 / Alt + 2), por
+  Ctrl + roda do mouse ou botões laterais do mouse (com opção de desabilitar).
+
+
+<img width="624" height="1002" alt="Captura de tela_2026-11-22_17-55-48" src="https://github.com/user-attachments/assets/eeb23f5b-a55f-41e2-97fa-4cae3711984b" />
+
+  
 - **Acompanha o que você está fazendo**: segue o mouse e, ao digitar, segue o cursor de texto e o
   elemento focado (botões, campos, menus), usando a acessibilidade do sistema (AT-SPI).
+
+
+<img width="624" height="1002" alt="Captura de tela_2026-11-29_02-00-48" src="https://github.com/user-attachments/assets/7f06cc5a-1f35-4e7b-9ecc-88b0e5bd4ca5" />
+
+
 - **Cores para facilitar a leitura**: inverter cores ou brilho, alto contraste (preto e amarelo,
   azul e amarelo…), filtros para daltonismo e tons.
+
+
+
+<img width="624" height="1002" alt="Captura de tela_2026-11-29_02-01-07" src="https://github.com/user-attachments/assets/653865b9-1377-447e-8ad2-3b0aa2007d4c" />
+
+
 - **Modo leitura** (Alt + R): escurece a tela e deixa uma faixa clara acompanhando a linha que está
   sendo lida, com linhas-guia.
+
+
+<img width="624" height="1002" alt="Captura de tela_2026-11-29_02-03-33" src="https://github.com/user-attachments/assets/8ea6f1fd-06ec-4506-908b-9422798f2f7e" />
+
+
 - **Vários monitores**: a ampliação acompanha o monitor onde está o mouse ou o foco.
 - **Janela de configurações** e ícone na bandeja do sistema, com todos os atalhos configuráveis.
 - Leve: só redesenha quando algo muda na área ampliada.
