@@ -40,7 +40,8 @@ o XFCE.
   sendo lida, com linhas-guia.
 
 
-<img width="624" height="1002" alt="Captura de tela_2026-11-29_02-03-33" src="https://github.com/user-attachments/assets/8ea6f1fd-06ec-4506-908b-9422798f2f7e" />
+<img width="624" height="1034" alt="Captura de tela_2026-12-06_04-32-30" src="https://github.com/user-attachments/assets/4df0142f-1ba9-461b-9e15-8f48f3da1736" />
+
 
 
 - **Vários monitores**: a ampliação acompanha o monitor onde está o mouse ou o foco.
